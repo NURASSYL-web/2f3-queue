@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Очередь сдачи - ОБЩАЯ</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 400px; margin: 0 auto; padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .container { 
+            background: white; 
+            padding: 25px; 
+            border-radius: 15px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            margin-top: 10px;
+        }
+        h1 { 
+            text-align: center; 
+            color: #2d3748; 
+            margin-bottom: 25px;
+            font-size: 24px;
+        }
+        button {
+            width: 100%; 
+            padding: 16px; 
+            font-size: 16px; 
+            background: #48bb78; 
+            color: white;
+            border: none; 
+            border-radius: 10px; 
+            cursor: pointer; 
+            margin: 12px 0; 
+            transition: all 0.3s;
+            font-weight: 600;
+        }
+        button:hover { 
+            transform: translateY(-2px); 
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2); 
+        }
+        button:disabled { 
+            background: #a0aec0; 
+            transform: none; 
+            box-shadow: none; 
+            cursor: not-allowed;
+        }
+        .admin-btn { background: #f56565; }
+        .secondary-btn { background: #4299e1; }
+        .queue-list { margin-top: 25px; }
+        .queue-item {
+            padding: 15px; 
+            margin: 10px 0; 
+            background: #f7fafc; 
+            border-radius: 10px;
+            border-left: 5px solid #48bb78; 
+            display: flex; 
+            justify-content: space-between;
+            align-items: center; 
+            animation: slideIn 0.4s ease;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        @keyframes slideIn { 
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        .number {
+            font-weight: bold; 
+            color: #48bb78; 
+            font-size: 20px; 
+            min-width: 30px;
+        }
+        .name {
+            flex: 1;
+            margin: 0 15px;
+            font-weight: 500;
+        }
+        .timestamp {
+            color: #718096;
+            font-size: 12px;
+            min-width: 70px;
+            text-align: right;
+        }
+        .admin-panel {
+            margin-top: 25px;
+            padding: 20px;
+            background: #fffaf0;
+            border-radius: 10px;
+            border: 2px solid #fed7d7;
+            display: none;
+        }
+        .share-link {
+            background: #ebf8ff;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 15px 0;
+            word-break: break-all;
+            font-size: 14px;
+            border: 1px solid #bee3f8;
+        }
+        #status {
+            text-align: center;
+            padding: 12px;
+            font-weight: bold;
+            color: #48bb78;
+            background: #f0fff4;
+            border-radius: 8px;
+            margin: 15px 0;
+            border: 1px solid #c6f6d5;
+        }
+        .connection-status {
+            text-align: center;
+            padding: 8px;
+            font-size: 14px;
+            color: #4a5568;
+            background: #edf2f7;
+            border-radius: 8px;
+            margin: 10px 0;
+        }
+        .online-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: #48bb78;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        .offline-dot {
+            background: #f56565;
+        }
+        .empty-queue {
+            text-align: center;
+            color: #718096;
+            padding: 30px;
+            font-style: italic;
+        }
+    </style>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-auth-compat.js"></script>
+</head>
+<body>
+    <div class="container">
+        <h1>🎯 Очередь сдачи</h1>
+        
+        <div class="connection-status">
+            <span id="connectionDot" class="online-dot"></span>
+            <span id="connectionStatus">Подключаемся к общей очереди...</span>
+        </div>
+        
+        <div id="status"></div>
+        <button id="joinBtn">🎯 Я сдаю! (+)</button>
+        
+        <div class="queue-list">
+            <h3 style="color: #2d3748; margin-bottom: 15px;">Текущая очередь (<span id="queueCount">0</span> человек):</h3>
+            <div id="queueContainer"></div>
+        </div>
+
+        <button class="admin-btn" id="adminBtn">⚙️ Админ-панель</button>
+        
+        <div class="admin-panel" id="adminPanel">
+            <h3 style="color: #c53030; margin-bottom: 15px;">Админ-панель</h3>
+            <p style="color: #744210; margin-bottom: 15px;">Только администратор может управлять очередью</p>
+            <button id="resetBtn" class="admin-btn">🔄 Сбросить всю очередь</button>
+            <button id="clearBtn" class="secondary-btn">❌ Убрать меня из очереди</button>
+            
+            <div style="margin-top: 20px;">
+                <h4 style="color: #2d3748; margin-bottom: 10px;">📤 Поделиться ссылкой:</h4>
+                <div class="share-link" id="shareLink">
+                    Загрузка...
+                </div>
+                <button id="copyBtn" class="secondary-btn">📋 Скопировать ссылку</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 🔥 КОНФИГУРАЦИЯ FIREBASE - ВСТАВЬТЕ ВАШУ КОНФИГУРАЦИЮ
+        const firebaseConfig = {
+            apiKey: "AIzaSyDDRvLd3fHTfe7nYID1tGMSTJ9g3urtQZI",
+            authDomain: "queue-2f3.firebaseapp.com",
+            projectId: "queue-2f3",
+            storageBucket: "queue-2f3.firebasestorage.app",
+            messagingSenderId: "534834732526",
+            appId: "1:534834732526:web:479e40bba7432d041182ff"
+        };
+
+        // Инициализация Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+
+        class QueueApp {
+            constructor() {
+                // 🔐 ЗАМЕНИТЕ ПАРОЛЬ НА СВОЙ!
+                this.ADMIN_PASSWORD = "class2024";
+                this.isAdmin = localStorage.getItem('isAdmin') === 'true';
+                this.queue = [];
+                this.hasJoined = false;
+                this.userId = null;
+                this.userName = null;
+                
+                this.init();
+            }
+
+            async init() {
+                await this.initializeFirebase();
+                this.bindEvents();
+                this.showWelcomeMessage();
+                this.updateShareLink();
+            }
+
+            async initializeFirebase() {
+                try {
+                    // Анонимная аутентификация
+                    const userCredential = await auth.signInAnonymously();
+                    this.userId = userCredential.user.uid;
+                    
+                    console.log('Firebase подключен, User ID:', this.userId);
+
+                    // Слушаем изменения очереди в реальном времени
+                    db.collection('queue').orderBy('timestamp', 'asc')
+                        .onSnapshot((snapshot) => {
+                            this.queue = [];
+                            snapshot.forEach(doc => {
+                                const data = doc.data();
+                                this.queue.push({
+                                    id: doc.id,
+                                    name: data.name,
+                                    timestamp: data.timestamp?.toDate() || new Date(),
+                                    userId: data.userId
+                                });
+                            });
+                            this.updateDisplay();
+                            this.updateConnectionStatus(true);
+                        }, (error) => {
+                            console.error('Ошибка загрузки очереди:', error);
+                            this.updateConnectionStatus(false);
+                        });
+                        
+                } catch (error) {
+                    console.error('Ошибка Firebase:', error);
+                    this.updateConnectionStatus(false);
+                }
+            }
+
+            updateConnectionStatus(connected) {
+                const dot = document.getElementById('connectionDot');
+                const status = document.getElementById('connectionStatus');
+                
+                if (connected) {
+                    dot.className = 'online-dot';
+                    status.textContent = '✅ Онлайн - очередь общая для всех';
+                } else {
+                    dot.className = 'online-dot offline-dot';
+                    status.textContent = '❌ Оффлайн - проверьте интернет';
+                }
+            }
+
+            bindEvents() {
+                document.getElementById('joinBtn').addEventListener('click', () => this.joinQueue());
+                document.getElementById('adminBtn').addEventListener('click', () => this.toggleAdmin());
+                document.getElementById('resetBtn').addEventListener('click', () => this.resetQueue());
+                document.getElementById('clearBtn').addEventListener('click', () => this.clearMyQueue());
+                document.getElementById('copyBtn').addEventListener('click', () => this.copyShareLink());
+            }
+
+            updateDisplay() {
+                const container = document.getElementById('queueContainer');
+                const status = document.getElementById('status');
+                const joinBtn = document.getElementById('joinBtn');
+                const queueCount = document.getElementById('queueCount');
+                
+                // Обновляем счетчик
+                queueCount.textContent = this.queue.length;
+                
+                // Обновляем очередь
+                container.innerHTML = '';
+                if (this.queue.length === 0) {
+                    container.innerHTML = '<div class="empty-queue">Очередь пуста. Будьте первым!</div>';
+                } else {
+                    this.queue.forEach((person, index) => {
+                        const div = document.createElement('div');
+                        div.className = 'queue-item';
+                        div.innerHTML = `
+                            <span class="number">${index + 1}.</span>
+                            <span class="name">${person.name}</span>
+                            <span class="timestamp">${person.timestamp.toLocaleTimeString('ru-RU', {hour: '2-digit', minute:'2-digit'})}</span>
+                        `;
+                        container.appendChild(div);
+                    });
+                }
+                
+                // Проверяем, в очереди ли пользователь
+                const currentUser = auth.currentUser;
+                if (currentUser) {
+                    const userInQueue = this.queue.find(person => person.userId === currentUser.uid);
+                    this.hasJoined = !!userInQueue;
+                    
+                    if (this.hasJoined) {
+                        joinBtn.disabled = true;
+                        const userPosition = this.queue.findIndex(p => p.userId === currentUser.uid) + 1;
+                        joinBtn.textContent = '✅ Вы в очереди!';
+                        status.innerHTML = `Ваш номер в очереди: <strong>${userPosition}</strong>`;
+                    } else {
+                        joinBtn.disabled = false;
+                        joinBtn.textContent = '🎯 Я сдаю! (+)';
+                        status.innerHTML = 'Нажмите "+" чтобы встать в очередь';
+                    }
+                }
+            }
+
+            async joinQueue() {
+                if (this.hasJoined) {
+                    alert('Вы уже в очереди!');
+                    return;
+                }
+                
+                const name = await this.getUserName();
+                if (!name) return;
+                
+                const user = auth.currentUser;
+                if (!user) {
+                    alert('Ошибка авторизации. Перезагрузите страницу.');
+                    return;
+                }
+                
+                try {
+                    await db.collection('queue').add({
+                        name: name,
+                        timestamp: firebase.firestore.FieldValue.serverTimestamp(),
+                        userId: user.uid
+                    });
+                    
+                    alert(`✅ Вы добавлены в очередь!`);
+                } catch (error) {
+                    console.error('Ошибка добавления в очередь:', error);
+                    alert('❌ Ошибка при добавлении в очередь. Проверьте консоль для деталей.');
+                }
+            }
+
+            async getUserName() {
+                if (this.userName) return this.userName;
+                
+                let name = localStorage.getItem('userName');
+                if (!name) {
+                    name = prompt('👤 Введите ваше имя для очереди:');
+                    if (name && name.trim()) {
+                        name = name.trim();
+                        localStorage.setItem('userName', name);
+                        this.userName = name;
+                    } else {
+                        name = 'Аноним';
+                    }
+                }
+                return name;
+            }
+
+            toggleAdmin() {
+                if (this.isAdmin) {
+                    document.getElementById('adminPanel').style.display = 'block';
+                } else {
+                    const password = prompt('🔐 Введите пароль администратора:');
+                    if (password === this.ADMIN_PASSWORD) {
+                        this.isAdmin = true;
+                        localStorage.setItem('isAdmin', 'true');
+                        document.getElementById('adminPanel').style.display = 'block';
+                        alert('✅ Админ-доступ включен!');
+                    } else {
+                        alert('❌ Неверный пароль!');
+                    }
+                }
+            }
+
+            async resetQueue() {
+                if (!this.isAdmin) {
+                    alert('❌ Только администратор может сбрасывать очередь!');
+                    return;
+                }
+                
+                if (confirm('⚠️ Точно сбросить всю очередь? Это действие нельзя отменить.')) {
+                    try {
+                        // Удаляем все документы в коллекции queue
+                        const snapshot = await db.collection('queue').get();
+                        const batch = db.batch();
+                        
+                        snapshot.forEach(doc => {
+                            batch.delete(doc.ref);
+                        });
+                        
+                        await batch.commit();
+                        alert('✅ Очередь сброшена!');
+                    } catch (error) {
+                        console.error('Ошибка сброса очереди:', error);
+                        alert('❌ Ошибка при сбросе очереди');
+                    }
+                }
+            }
+
+            async clearMyQueue() {
+                const user = auth.currentUser;
+                if (!user) return;
+                
+                try {
+                    const userInQueue = this.queue.find(person => person.userId === user.uid);
+                    if (userInQueue) {
+                        await db.collection('queue').doc(userInQueue.id).delete();
+                        alert('✅ Вы вышли из очереди!');
+                    } else {
+                        alert('Вы не в очереди!');
+                    }
+                } catch (error) {
+                    console.error('Ошибка выхода из очереди:', error);
+                    alert('❌ Ошибка при выходе из очереди');
+                }
+            }
+
+            updateShareLink() {
+                const currentUrl = window.location.href;
+                document.getElementById('shareLink').textContent = currentUrl;
+            }
+
+            copyShareLink() {
+                const link = document.getElementById('shareLink').textContent;
+                navigator.clipboard.writeText(link).then(() => {
+                    alert('📋 Ссылка скопирована! Отправьте ее одноклассникам в WhatsApp');
+                }).catch(() => {
+                    // Fallback для старых браузеров
+                    const tempInput = document.createElement('input');
+                    tempInput.value = link;
+                    document.body.appendChild(tempInput);
+                    tempInput.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(tempInput);
+                    alert('📋 Ссылка скопирована!');
+                });
+            }
+
+            showWelcomeMessage() {
+                if (!localStorage.getItem('firstVisit')) {
+                    setTimeout(() => {
+                        alert('👋 Добро пожаловать в ОБЩУЮ очередь!\n\nТеперь все видят одну очередь в реальном времени!\n\n📚 Как использовать:\n1. Нажмите "+" чтобы встать в очередь\n2. Все увидят вас сразу\n3. Админ может сбрасывать очередь для всех');
+                    }, 1000);
+                    localStorage.setItem('firstVisit', 'true');
+                }
+            }
+        }
+
+        // Запуск приложения при загрузке страницы
+        document.addEventListener('DOMContentLoaded', () => {
+            new QueueApp();
+        });
+    </script>
+</body>
+</html>
